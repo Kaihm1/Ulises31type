@@ -25,8 +25,8 @@ export class Game {
     this.glCanvas = glCanvas;
     this.renderer3d = glCanvas ? new Renderer3D(glCanvas) : null;
 
-    // 0 = 3D Angular (Dimensions III) | 1 = 3D Lateral | 2 = 2D Anime HD | 3 = 2D Retro 16-bit
-    this.viewMode = this.renderer3d?.available ? 0 : 2;
+    // 2 = 2D Anime (Principal, fiel a la serie 1981) | 0 = 3D Toon Ang | 1 = 3D Toon Lat | 3 = 2D Retro
+    this.viewMode = 2;
 
     // Buffer offscreen de baja resolución para el modo RETRO 16-BIT (estilo R-Type Dimensions)
     this.retroCanvas = document.createElement("canvas");
@@ -937,12 +937,13 @@ export class Game {
 
       ctx.fillStyle = COLORS.cyan;
       ctx.font = "700 16px 'Segoe UI', system-ui, sans-serif";
-      ctx.fillText("ODISEA R-TYPE DIMENSIONS · EDICIÓN SHMUP ESPACIAL", WIDTH * 0.5, HEIGHT * 0.38);
+      ctx.fillText("ODISEA SHOOT 'EM UP · BASADO EN LOS EPISODIOS DE LA SERIE", WIDTH * 0.5, HEIGHT * 0.38);
 
       ctx.fillStyle = COLORS.white;
-      ctx.font = "500 14px 'Segoe UI', system-ui, sans-serif";
-      ctx.fillText("Doble barra de carga: BEAM + HYPER WAVE CANNON · Cristales [R] [B] [Y] · Compuertas", WIDTH * 0.5, HEIGHT * 0.49);
-      ctx.fillText("Pulsa TAB (o botón 2.5D/RETRO) en cualquier momento para alternar gráficos al vuelo", WIDTH * 0.5, HEIGHT * 0.55);
+      ctx.font = "600 14px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText("EPISODIO 01: EL CÍCLOPE (Tecla 1)   ·   EPISODIO 02: EL PLANETA PERDIDO - ZOTRA (Tecla 2)", WIDTH * 0.5, HEIGHT * 0.49);
+      ctx.font = "500 13px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText("Z / Espacio: Disparo y BEAM · X: Nono-Pod · V: Separar 3 Naves · Tab: Cambiar Vista", WIDTH * 0.5, HEIGHT * 0.56);
 
       ctx.fillStyle = COLORS.goldBright;
       ctx.font = "800 18px 'Segoe UI', system-ui, sans-serif";
