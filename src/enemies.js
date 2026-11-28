@@ -1,6 +1,6 @@
 import { COLORS, HEIGHT, WIDTH } from "./constants.js";
-import { sound } from "./audio.js";
-import { sprites } from "./sprites.js?v=2";
+import { sound } from "./audio.js?v=5";
+import { sprites } from "./sprites.js?v=3";
 
 export function spawnTrident(x, y, phase = 0) {
   return {
@@ -70,6 +70,25 @@ export function spawnTurret(x, y, onCeiling = false, scrollSpeed = 88) {
     t: 0,
     aimAngle: Math.PI,
     fireTimer: 1.1 + Math.random() * 0.7,
+    flash: 0,
+  };
+}
+
+// Compuerta blindada del Templo / Barrera de Cristal estilo R-Type Dimensions & Gradius
+export function spawnGate(x, ceilY, floorY, scrollSpeed = 90, isCrystal = false) {
+  return {
+    kind: "gate",
+    x,
+    y: (ceilY + floorY) * 0.5,
+    ceilY,
+    floorY,
+    vx: -scrollSpeed,
+    isCrystal,
+    radius: 26,
+    hp: 10,
+    maxHp: 10,
+    score: 450,
+    t: 0,
     flash: 0,
   };
 }
@@ -242,6 +261,11 @@ export function updateEnemy(e, dt, player, enemyBullets, enemies, particles) {
       });
     }
     return e.x > -90;
+  }
+
+  if (e.kind === "gate") {
+    e.x += e.vx * dt;
+    return e.x > -60;
   }
 
   if (e.kind === "cyclops") {
@@ -509,7 +533,60 @@ export function drawEnemy(ctx, e) {
     ctx.rotate(e.aimAngle);
     ctx.fillStyle = COLORS.goldBright;
     ctx.fillRect(0, -3.2, 21, 6.4);
+  } else if (e.kind === "gate") {
+    const topRel = e.ceilY - e.y;
+    const botRel = e.floorY - e.y;
+
+    // Haz energético de bloqueo vertical entre techo y suelo
+    const beamColor = e.isCrystal ? "rgba(46, 242, 213, 0.45)" : "rgba(255, 56, 92, 0.42)";
+    ctx.fillStyle = beamColor;
+    ctx.fillRect(-8, topRel, 16, botRel - topRel);
+    ctx.fillStyle = COLORS.white;
+    ctx.fillRect(-2, topRel, 4, botRel - topRel);
+
+    // Pilares superior e inferior de la compuerta
+    ctx.fillStyle = e.isCrystal ? "#3b1c70" : "#1f2e66";
+    ctx.fillRect(-16, topRel, 32, 34);
+    ctx.fillRect(-16, botRel - 34, 32, 34);
+    ctx.strokeStyle = e.isCrystal ? "#2ef2d5" : COLORS.gold;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-16, topRel, 32, 34);
+    ctx.strokeRect(-16, botRel - 34, 32, 34);
+
+    // Cerradura / Núcleo central destructible
+    ctx.fillStyle = "#0b112b";
+    ctx.beginPath();
+    ctx.arc(0, 0, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = COLORS.goldBright;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    const pulseR = 11 + Math.sin(e.t * 10) * 2.5;
+    ctx.fillStyle = hitFlash ? COLORS.white : e.isCrystal ? "#2ef2d5" : COLORS.crimson;
+    ctx.beginPath();
+    ctx.arc(0, 0, pulseR, 0, Math.PI * 2);
+    ctx.fill();
   } else if (e.kind === "cyclops") {
+    // Conductos biomecánicos anclados al muro del Templo (estilo R-Type + Ep.01)
+    ctx.save();
+    ctx.strokeStyle = "#1c2854";
+    ctx.lineWidth = 14;
+    for (const cy of [-42, 0, 42]) {
+      ctx.beginPath();
+      ctx.moveTo(28, cy);
+      ctx.bezierCurveTo(90, cy + Math.sin(e.t * 3 + cy) * 14, 130, cy * 1.3, 220, cy * 1.5);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = "rgba(245, 197, 66, 0.45)";
+    ctx.lineWidth = 2.5;
+    for (const cy of [-42, 0, 42]) {
+      ctx.beginPath();
+      ctx.moveTo(28, cy);
+      ctx.bezierCurveTo(90, cy + Math.sin(e.t * 3 + cy) * 14, 130, cy * 1.3, 220, cy * 1.5);
+      ctx.stroke();
+    }
+    ctx.restore();
     const beamHalf = e.phase2 ? 30 : 24;
 
     if (e.state === "charging") {

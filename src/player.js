@@ -1,6 +1,8 @@
 import { COLORS, HEIGHT, PLAYER, WIDTH } from "./constants.js";
-import { sound } from "./audio.js";
-import { sprites } from "./sprites.js?v=2";
+import { sound } from "./audio.js?v=5";
+import { sprites } from "./sprites.js?v=3";
+
+const HYPER_CHARGE_MAX = 2.15; // 2ª vuelta de carga estilo R-Type III: Hyper Wave Cannon
 
 export class Player {
   constructor() {
@@ -9,7 +11,7 @@ export class Player {
 
   reset() {
     this.x = 140;
-    this.y = HEIGHT * 0.5;
+    this.y = HEIGHT * 0.46;
     this.vx = 0;
     this.vy = 0;
     this.tilt = 0;
@@ -20,15 +22,16 @@ export class Player {
     this.wasFireDown = false;
     this.alive = true;
 
-    // Power-ups estilo R-Type + Separación modular del Elios (Ulises 31)
+    // Power-ups estilo R-Type III / Gradius + Separación modular del Elios (Ulises 31)
     this.crystal = null; // null | "red" | "blue" | "yellow"
     this.weaponLevel = 1; // 1..3
     this.speedLevel = 0; // 0..3
     this.hasShield = false;
     this.hasMissiles = false;
     this.shotCounter = 0;
-    this.splitMode = false; // false = caza acoplado, true = 3 módulos en formación
-    this.splitBlend = 0; // 0..1 animación suave de separación/acoplamiento
+    this.splitMode = false;
+    this.splitBlend = 0;
+    this.hyperActiveTimer = 0; // Ráfaga Hyper temporal tras disparar Hyper Wave Cannon
   }
 
   toggleSplit(particles) {
@@ -59,9 +62,16 @@ export class Player {
     return PLAYER.baseSpeed + this.speedLevel * PLAYER.speedStep;
   }
 
+  // Barra 1: Wave Cannon estándar (0..1)
   get chargeRatio() {
     if (this.chargeTime <= 0.08) return 0;
     return Math.min(1, this.chargeTime / PLAYER.chargeMax);
+  }
+
+  // Barra 2: Hyper Wave Cannon estilo R-Type III / Dimensions III (0..1)
+  get hyperRatio() {
+    if (this.chargeTime <= PLAYER.chargeMax) return 0;
+    return Math.min(1, (this.chargeTime - PLAYER.chargeMax) / (HYPER_CHARGE_MAX - PLAYER.chargeMax));
   }
 
   applyPowerUp(type, particles) {
@@ -104,7 +114,7 @@ export class Player {
       particles.ring(this.x, this.y, COLORS.cyan, 44, 0.35);
     } else if (type === "missile") {
       this.hasMissiles = true;
-      particles.floatingText(this.x, this.y - 24, "MISILES BUSCADORES", COLORS.magenta);
+      particles.floatingText(this.x, this.y - 24, "MISILES GRADIUS", COLORS.magenta);
     }
     return 150;
   }
@@ -114,6 +124,25 @@ export class Player {
 
     if (this.invuln > 0) this.invuln = Math.max(0, this.invuln - dt);
     if (this.fireCooldown > 0) this.fireCooldown = Math.max(0, this.fireCooldown - dt);
+    if (this.hyperActiveTimer > 0) {
+      this.hyperActiveTimer = Math.max(0, this.hyperActiveTimer - dt);
+      // Descargas de plasma en abanico durante Hyper Overdrive (estilo R-Type III)
+      if (Math.random() < 0.45) {
+        const spread = (Math.random() - 0.5) * 340;
+        bullets.push({
+          type: "laser",
+          x: this.x + 28,
+          y: this.y,
+          vx: 880,
+          vy: spread,
+          w: 22,
+          h: 6,
+          damage: 1.4,
+          pierce: false,
+          color: COLORS.goldBright,
+        });
+      }
+    }
 
     let dx = 0;
     let dy = 0;
@@ -136,11 +165,10 @@ export class Player {
     const targetTilt = dy * 0.24;
     this.tilt += (targetTilt - this.tilt) * Math.min(1, dt * 14);
 
-    // Animación fluida de separación / re-acoplamiento de módulos del Elios
     const targetSplit = this.splitMode ? 1 : 0;
     this.splitBlend += (targetSplit - this.splitBlend) * Math.min(1, dt * 10);
 
-    // Estela doble de propulsores (caza principal + módulos si están separados)
+    // Estela doble de propulsores
     if (Math.random() < 0.88) {
       particles.emit(
         this.x - 28,
@@ -165,20 +193,34 @@ export class Player {
       }
     }
 
+    // Chispas eléctricas doradas al cargar la 2ª barra HYPER
+    if (this.hyperRatio > 0.1 && Math.random() < 0.65) {
+      const a = Math.random() * Math.PI * 2;
+      particles.emit(
+        this.x + 24 + Math.cos(a) * 26,
+        this.y + Math.sin(a) * 26,
+        -Math.cos(a) * 95,
+        -Math.sin(a) * 95,
+        this.hyperRatio >= 0.98 ? COLORS.magenta : COLORS.goldBright,
+        3.2,
+        0.2
+      );
+    }
+
     // Disparo automático cómodo (tecla C) si no está cargando
     if (input.autofire && !input.fire && this.fireCooldown <= 0) {
       this.shootRapid(bullets, pod, particles);
-      this.fireCooldown = PLAYER.fireCooldown * 1.15;
+      this.fireCooldown = PLAYER.fireCooldown * 1.12;
     }
 
-    // Disparo manual + Carga Wave Cannon (Z / Espacio / J)
+    // Disparo manual + Carga de 2 niveles (Wave Cannon / Hyper Wave Cannon)
     if (input.fire) {
       if (!this.wasFireDown && this.fireCooldown <= 0) {
         this.shootRapid(bullets, pod, particles);
         this.fireCooldown = PLAYER.fireCooldown;
       }
       this.chargeTime += dt;
-      sound.updateCharge(this.chargeRatio);
+      sound.updateCharge(this.chargeRatio, this.hyperRatio);
     } else if (this.wasFireDown) {
       if (this.chargeTime >= PLAYER.chargeMin) {
         this.shootWaveCannon(bullets, particles);
@@ -202,7 +244,7 @@ export class Player {
         type: "laser",
         x: this.x + 24,
         y: this.y,
-        vx: 790,
+        vx: 800,
         vy: 0,
         w: 20,
         h: 4.5,
@@ -215,11 +257,11 @@ export class Player {
         type: "laser",
         x: this.x + 24,
         y: this.y - 6,
-        vx: 810,
+        vx: 820,
         vy: 0,
         w: 22,
         h: 4.5,
-        damage: 1.1,
+        damage: 1.15,
         pierce: false,
         color: COLORS.cyan,
       });
@@ -227,21 +269,20 @@ export class Player {
         type: "laser",
         x: this.x + 24,
         y: this.y + 6,
-        vx: 810,
+        vx: 820,
         vy: 0,
         w: 22,
         h: 4.5,
-        damage: 1.1,
+        damage: 1.15,
         pierce: false,
         color: COLORS.goldBright,
       });
     } else {
-      // Nivel 3: Triple haz del Olimpo
       bullets.push({
         type: "laser",
         x: this.x + 25,
         y: this.y,
-        vx: 840,
+        vx: 850,
         vy: 0,
         w: 26,
         h: 5.5,
@@ -253,7 +294,7 @@ export class Player {
         type: "laser",
         x: this.x + 20,
         y: this.y - 9,
-        vx: 780,
+        vx: 790,
         vy: -125,
         w: 18,
         h: 4.5,
@@ -265,7 +306,7 @@ export class Player {
         type: "laser",
         x: this.x + 20,
         y: this.y + 9,
-        vx: 780,
+        vx: 790,
         vy: 125,
         w: 18,
         h: 4.5,
@@ -275,7 +316,6 @@ export class Player {
       });
     }
 
-    // Misiles buscadores cada 3 disparos
     if (this.hasMissiles && this.shotCounter % 3 === 0) {
       for (const dir of [-1, 1]) {
         bullets.push({
@@ -293,18 +333,17 @@ export class Player {
       }
     }
 
-    // Fuego sincronizado de los 2 módulos laterales cuando el Elios está separado
     if (this.splitBlend > 0.45) {
       for (const m of this.getWingModules()) {
         bullets.push({
           type: "laser",
           x: m.x + 16,
           y: m.y,
-          vx: 760,
+          vx: 770,
           vy: 0,
           w: 16,
           h: 3.5,
-          damage: 0.75,
+          damage: 0.8,
           pierce: false,
           color: COLORS.crimson,
         });
@@ -317,10 +356,35 @@ export class Player {
   }
 
   shootWaveCannon(bullets, particles) {
+    const isHyper = this.hyperRatio >= 0.95;
     const power = Math.max(0.35, this.chargeRatio);
-    // En modo acoplado el Wave Cannon concentra +25% de energía
     const compactBoost = this.splitMode ? 1.0 : 1.25;
-    sound.playWaveCannon(power);
+    sound.playWaveCannon(power, isHyper);
+
+    if (isHyper) {
+      // HYPER WAVE CANNON (R-Type III / Dimensions III): haz colosal + ráfaga Hyper
+      this.hyperActiveTimer = 0.75;
+      const damage = Math.round(32 * compactBoost);
+      bullets.push({
+        type: "wave",
+        isHyper: true,
+        x: this.x + 56,
+        y: this.y,
+        vx: 1050,
+        vy: 0,
+        w: 210,
+        h: 52,
+        damage,
+        pierce: true,
+        pierceBudget: damage,
+        color: COLORS.magenta,
+        power: 1.5,
+      });
+      particles.explosion(this.x + 32, this.y, 1.3);
+      particles.floatingText(this.x, this.y - 30, "¡HYPER WAVE CANNON!", COLORS.goldBright, 1.0);
+      return;
+    }
+
     const width = (54 + power * 78) * (this.splitMode ? 0.95 : 1.1);
     const height = (12 + power * 22) * (this.splitMode ? 0.95 : 1.1);
     const damage = Math.round((5 + power * 17) * compactBoost);
@@ -347,7 +411,6 @@ export class Player {
   hit(particles) {
     if (this.invuln > 0 || !this.alive) return false;
 
-    // Si tiene Escudo de Atenea, absorbe el golpe
     if (this.hasShield) {
       this.hasShield = false;
       this.invuln = 1.2;
@@ -360,11 +423,11 @@ export class Player {
 
     this.lives -= 1;
     this.chargeTime = 0;
+    this.hyperActiveTimer = 0;
     this.weaponLevel = Math.max(1, this.weaponLevel - 1);
     sound.stopCharge();
     sound.playExplosion(true);
-    particles.burst(this.x, this.y, COLORS.orange, 30, 260, 5.5, 0.65);
-    particles.ring(this.x, this.y, COLORS.gold, 64, 0.38);
+    particles.explosion(this.x, this.y, 1.4);
 
     if (this.lives <= 0) {
       this.alive = false;
@@ -373,7 +436,7 @@ export class Player {
 
     this.invuln = PLAYER.invulnDuration;
     this.x = 130;
-    this.y = HEIGHT * 0.5;
+    this.y = HEIGHT * 0.45;
     return true;
   }
 
@@ -385,14 +448,13 @@ export class Player {
     ctx.translate(this.x, this.y);
     ctx.rotate(this.tilt);
 
-    // Escudo de Atenea activo
     if (this.hasShield) {
       const sp = 1 + Math.sin(time * 8) * 0.06;
       ctx.strokeStyle = COLORS.cyan;
       ctx.lineWidth = 2;
       ctx.globalAlpha = 0.72;
       ctx.beginPath();
-      ctx.arc(0, 0, 26 * sp, 0, Math.PI * 2);
+      ctx.arc(0, 0, 28 * sp, 0, Math.PI * 2);
       ctx.stroke();
       ctx.globalAlpha = 0.14;
       ctx.fillStyle = COLORS.cyan;
@@ -400,27 +462,25 @@ export class Player {
       ctx.globalAlpha = 1;
     }
 
-    // Aura de carga del Wave Cannon
     const cr = this.chargeRatio;
+    const hr = this.hyperRatio;
     if (cr > 0.05) {
-      const pulse = 1 + Math.sin(time * 30) * 0.16;
-      const r = (12 + cr * 18) * pulse;
-      const grad = ctx.createRadialGradient(24, 0, 2, 24, 0, r);
+      const pulse = 1 + Math.sin(time * (hr > 0 ? 45 : 30)) * 0.18;
+      const r = (12 + cr * 16 + hr * 14) * pulse;
+      const grad = ctx.createRadialGradient(26, 0, 2, 26, 0, r);
       grad.addColorStop(0, COLORS.white);
-      grad.addColorStop(0.45, cr > 0.85 ? COLORS.magenta : COLORS.gold);
+      grad.addColorStop(0.45, hr >= 0.95 ? COLORS.magenta : hr > 0 ? COLORS.goldBright : cr > 0.85 ? COLORS.gold : COLORS.cyan);
       grad.addColorStop(1, "rgba(0, 229, 255, 0)");
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(24, 0, r, 0, Math.PI * 2);
+      ctx.arc(26, 0, r, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Módulos laterales desplegados (Formación 3 módulos del Elios)
     if (this.splitBlend > 0.08) {
       for (const m of this.getWingModules()) {
         ctx.save();
         ctx.translate(m.x - this.x, m.y - this.y);
-        // Rayo de enlace energético sutil al separarse
         if (this.splitBlend < 0.92) {
           ctx.strokeStyle = "rgba(0, 229, 255, 0.45)";
           ctx.lineWidth = 1.5;
@@ -429,7 +489,6 @@ export class Player {
           ctx.lineTo(this.x - m.x, this.y - m.y);
           ctx.stroke();
         }
-        // Dibuja el mini-módulo rojo/blanco/azul estilo Ulises 31
         ctx.shadowColor = COLORS.cyan;
         ctx.shadowBlur = 8;
         ctx.fillStyle = "#e02b38";
@@ -450,8 +509,7 @@ export class Player {
       }
     }
 
-    // Llama de propulsor azul-blanco animada en la cola del caza
-    const flameLen = 14 + Math.sin(time * 42) * 5;
+    const flameLen = 15 + Math.sin(time * 42) * 5;
     const flameGrad = ctx.createLinearGradient(-32, 0, -32 - flameLen, 0);
     flameGrad.addColorStop(0, COLORS.white);
     flameGrad.addColorStop(0.45, COLORS.cyan);
@@ -464,14 +522,12 @@ export class Player {
     ctx.closePath();
     ctx.fill();
 
-    // Sprite ilustrado HD del Caza de Ulises (respetando proporción real)
     const shipW = this.splitBlend > 0.5 ? 64 : 76;
     if (!sprites.drawCentered(ctx, "odiseus", shipW)) {
       ctx.fillStyle = COLORS.white;
       ctx.fillRect(-18, -8, 36, 16);
     }
 
-    // Punto sutil de hitbox en el centro
     ctx.fillStyle = "rgba(0, 229, 255, 0.85)";
     ctx.beginPath();
     ctx.arc(0, 0, 2.2, 0, Math.PI * 2);

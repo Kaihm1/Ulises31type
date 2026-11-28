@@ -1,6 +1,6 @@
 import { COLORS, HEIGHT, POD, WIDTH } from "./constants.js";
-import { sound } from "./audio.js";
-import { sprites } from "./sprites.js?v=2";
+import { sound } from "./audio.js?v=5";
+import { sprites } from "./sprites.js?v=3";
 
 export class ForcePod {
   constructor(player) {

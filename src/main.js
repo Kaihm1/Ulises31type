@@ -1,10 +1,12 @@
-import { Game } from "./game.js?v=3";
-import { sound } from "./audio.js?v=2";
+import { Game } from "./game.js?v=6";
+import { sound } from "./audio.js?v=5";
 import { sprites } from "./sprites.js?v=3";
 
 sprites.init();
 
+const glCanvas = document.getElementById("gl-canvas");
 const canvas = document.getElementById("game");
+const btnView = document.getElementById("btn-view");
 const btnStage1 = document.getElementById("btn-stage1");
 const btnStage2 = document.getElementById("btn-stage2");
 const btnStage3 = document.getElementById("btn-stage3");
@@ -15,12 +17,23 @@ const padBadge = document.getElementById("pad-status");
 const musicFileInput = document.getElementById("music-file");
 const musicLabel = musicFileInput?.closest(".music-upload");
 
-// Si existe assets/music/theme.mp3 en la carpeta del juego, cargarlo automáticamente
-fetch("assets/music/theme.mp3", { method: "HEAD" })
+// Cargar pistas originales extraídas de la serie si existen en assets/music/
+fetch("assets/music/theme.aac", { method: "HEAD" })
   .then((res) => {
     if (res.ok) {
-      sound.loadCustomTrack("assets/music/theme.mp3", "theme.mp3");
-      if (musicLabel) musicLabel.classList.add("loaded");
+      sound.registerStageTrack(1, "assets/music/theme.aac");
+      if (musicLabel) {
+        musicLabel.classList.add("loaded");
+        musicLabel.childNodes[0].textContent = "OST: SERIE ";
+      }
+    }
+  })
+  .catch(() => {});
+
+fetch("assets/music/ending.aac", { method: "HEAD" })
+  .then((res) => {
+    if (res.ok) {
+      sound.registerStageTrack(2, "assets/music/ending.aac");
     }
   })
   .catch(() => {});
@@ -37,7 +50,8 @@ if (musicFileInput) {
   });
 }
 
-const game = new Game(canvas);
+const game = new Game(canvas, glCanvas);
+if (btnView) btnView.textContent = game.viewModeLabel;
 const keys = new Set();
 
 // Estado táctil para móvil y tablet
@@ -285,7 +299,7 @@ function toggleMute() {
 }
 
 window.addEventListener("keydown", (e) => {
-  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Tab"].includes(e.code)) {
     e.preventDefault();
   }
 
@@ -303,12 +317,15 @@ window.addEventListener("keydown", (e) => {
     }
   }
 
-  if (e.code === "Digit1") {
+  if (e.code === "Tab") {
+    const lbl = game.cycleViewMode();
+    if (btnView) btnView.textContent = lbl;
+  } else if (e.code === "Digit1") {
     game.startNewGame(1);
   } else if (e.code === "Digit2") {
     game.startNewGame(2);
   } else if (e.code === "Digit3") {
-    game.startNewGame(3);
+    game.startNewGame(99);
   } else if (e.code === "KeyV" || e.code === "KeyE") {
     game.onSplitAction();
   } else if (e.code === "KeyX" || e.code === "ShiftLeft" || e.code === "ShiftRight" || e.code === "KeyK") {
@@ -331,6 +348,11 @@ window.addEventListener("blur", () => {
   sound.stopCharge();
 });
 
+btnView?.addEventListener("click", () => {
+  const lbl = game.cycleViewMode();
+  btnView.textContent = lbl;
+});
+
 btnStage1?.addEventListener("click", () => {
   game.startNewGame(1);
 });
@@ -340,7 +362,7 @@ btnStage2?.addEventListener("click", () => {
 });
 
 btnStage3?.addEventListener("click", () => {
-  game.startNewGame(3);
+  game.startNewGame(99);
 });
 
 btnMute.addEventListener("click", () => {

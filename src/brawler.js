@@ -1,6 +1,6 @@
 import { COLORS, HEIGHT, WIDTH } from "./constants.js";
-import { sound } from "./audio.js";
-import { sprites } from "./sprites.js";
+import { sound } from "./audio.js?v=5";
+import { sprites } from "./sprites.js?v=3";
 
 const FLOOR_TOP = 265;
 const FLOOR_BOTTOM = HEIGHT - 54;
